@@ -364,8 +364,8 @@ public class MainActivity extends Activity {
                 card("MARKET MOOD", marketMood.optString("label", "UNAVAILABLE") + " · "
                         + marketMood.optInt("score", 50) + "/100 · "
                         + marketMood.optInt("article_count") + " headlines"
-                        + (marketMood.optBoolean("risk_event") ? "\\nEvent-risk flag active" : "")
-                        + "\\n" + marketMood.optString("note", ""));
+                        + (marketMood.optBoolean("risk_event") ? "\nEvent-risk flag active" : "")
+                        + "\n" + marketMood.optString("note", ""));
             }
             card("SCAN STATUS", scanPayload.optString("market_session", "—")
                     + "  •  " + scanPayload.optString("scan_timestamp", "—")
