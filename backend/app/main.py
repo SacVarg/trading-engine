@@ -90,12 +90,9 @@ def providers() -> dict[str, Any]:
 @app.post("/api/v1/providers/active", dependencies=[Depends(require_api_key)])
 def select_provider(selection: ProviderSelection) -> dict[str, Any]:
     try:
-        requested = selection.provider.strip().lower()
-        # Validate before persisting so a failed connection cannot strand the app on an unusable source.
-        if requested != "free_yahoo":
-            provider = make_provider(requested)
-            provider.close()
-        active = set_active_provider(requested)
+        # Selection is independent of authentication. The app can select Kite first,
+        # then complete the broker login from the dedicated connection action.
+        active = set_active_provider(selection.provider)
         with _cache_lock:
             _cache.update({"at": 0.0, "key": None, "payload": None})
         return {"active": active, "providers": _provider_rows()}
