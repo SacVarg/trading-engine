@@ -16,11 +16,11 @@ The free provider is a development/research starting point, not a substitute for
 
 ## Free news sentiment
 
-TradePilot calls the GDELT DOC 2.0 public news API (no API key) for India market headlines. It computes a transparent headline lexicon score and matches headlines to scanned ticker symbols. A broad event-risk flag can downgrade BUY_SETUP to WATCH.
+TradePilot calls the GDELT DOC 2.0 public news API (no API key) for India market headlines, reads the India VIX fear gauge where Yahoo Finance supplies it, and computes advancing/declining breadth across the scanned watchlist. A transparent headline lexicon includes financial and emotional terms; company-name aliases help match headlines to stocks. A broad event-risk flag can downgrade BUY_SETUP to WATCH.
 
 This is a deliberately modest first implementation:
 - Headline tone is not a validated measure of investor emotion.
-- Ticker/company aliases are incomplete; generic market news may be used as a fallback.
+- Ticker/company aliases are incomplete; generic market news and scanned-watchlist breadth may be used as fallbacks. India VIX thresholds are heuristic and the breadth calculation covers only the configured scan universe, not all NSE stocks.
 - News coverage is biased, duplicate stories occur, and rumours can be wrong.
 - If sentiment is unavailable, TradePilot falls back to the technical score and marks sentiment unavailable. Missing news is not interpreted as neutral.
 - A future FinBERT model can replace the lexicon behind the same sentiment interface after licence and deployment requirements are checked.
@@ -85,7 +85,7 @@ Official Kite docs:
 
 - Free Yahoo data is best-effort, may be delayed or unavailable, and is not an exchange-authorized real-time feed. TradePilot suppresses BUY_SETUP for this provider.
 - The current implementation retrieves chart snapshots on scan, not continuous streaming. Kite/Upstox WebSocket streaming is a possible later enhancement.
-- GDELT sentiment uses a headline lexicon and event keywords, not a trained finance model. It should be validated before influencing real-money decisions.
+- Sentiment uses a GDELT headline lexicon, India VIX and scanned-watchlist breadth, not a trained finance model. It should be validated before influencing real-money decisions.
 - No fundamental analysis, earnings calendar, complete market breadth, FII/DII data, transaction costs, slippage, taxes, or walk-forward backtest is included yet.
 - The default watchlist is a configurable subset of liquid NSE equities, not all listed companies.
 - Risk quantity is based on distance to the proposed stop and does not guarantee maximum loss; gaps, slippage, liquidity and charges can increase loss.
