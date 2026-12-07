@@ -131,7 +131,9 @@ def fetch_market_sentiment(symbols: list[str], changes: dict[str, float | None] 
 
     by_symbol: dict[str, dict[str, Any]] = {}
     for symbol in symbols:
-        matching = [row for row in scored if re.search(rf"\b{re.escape(symbol)}\b", row[0], re.I)]
+        aliases = ALIASES.get(symbol, ())
+        matching = [row for row in scored if re.search(rf"\b{re.escape(symbol)}\b", row[0], re.I)
+                    or any(alias in row[0].lower() for alias in aliases)]
         if matching:
             local_news = int(max(0, min(100, 50 + (sum(row[1] for row in matching) / len(matching) * 16))))
             local_score = int(round(local_news * 0.5 + score * 0.5))
