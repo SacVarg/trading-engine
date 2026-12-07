@@ -3,6 +3,8 @@ package com.sacvarg.tradepilot;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -16,6 +18,7 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.text.NumberFormat;
@@ -42,6 +45,7 @@ public class MainActivity extends Activity {
     private JSONObject scanPayload;
     private double riskBudget = 500.0;
     private boolean scanning = false;
+    private String activeProvider = "free_yahoo";
 
     private String engineUrl() {
         return prefs.getString("engine_url", "").trim().replaceAll("/+$", "");
@@ -61,6 +65,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("tradepilot_private", MODE_PRIVATE);
         riskBudget = prefs.getFloat("risk_budget", 500f);
+        activeProvider = prefs.getString("active_provider", "free_yahoo");
         showOverview();
     }
 
@@ -177,10 +182,19 @@ public class MainActivity extends Activity {
         key.setInputType(129);
         key.setText(apiKey());
         form.addView(key);
+        form.addView(label("MARKET DATA PROVIDER", 12, green, true));
+        Spinner provider = new Spinner(this);
+        String[] providerLabels = {"Free historical / delayed data", "Zerodha Kite Connect (optional paid)", "Upstox (optional)"};
+        String[] providerIds = {"free_yahoo", "kite", "upstox"};
+        provider.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, providerLabels));
+        int selected = 0;
+        for (int i = 0; i < providerIds.length; i++) if (providerIds[i].equals(activeProvider)) selected = i;
+        provider.setSelection(selected);
+        form.addView(provider);
 
         new AlertDialog.Builder(this)
                 .setTitle("Connect market engine")
-                .setMessage("Enter your private backend URL and app key. Your Upstox token stays on the backend and is never entered into this app.")
+                .setMessage("Enter your private HTTPS backend and app key. Provider credentials are handled only by your backend, never stored in the APK.")
                 .setView(form)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save & test", (dialog, which) -> {
@@ -192,9 +206,43 @@ public class MainActivity extends Activity {
                                 .setPositiveButton("OK", null).show();
                         return;
                     }
-                    prefs.edit().putString("engine_url", baseUrl).putString("app_api_key", secret).apply();
-                    testConnection();
+                    activeProvider = providerIds[provider.getSelectedItemPosition()];
+                    prefs.edit().putString("engine_url", baseUrl).putString("app_api_key", secret)
+                            .putString("active_provider", activeProvider).apply();
+                    selectProviderAndTest();
                 }).show();
+    }
+
+    private void selectProviderAndTest() {
+        io.execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("provider", activeProvider);
+                postRequest("/api/v1/providers/active", body);
+                ui.post(this::testConnection);
+            } catch (Exception e) {
+                ui.post(() -> new AlertDialog.Builder(this).setTitle("Provider unavailable")
+                        .setMessage(e.getMessage()).setPositiveButton("OK", null).show());
+            }
+        });
+    }
+
+    private void connectKite() {
+        if (engineUrl().isEmpty() || apiKey().length() < 32) {
+            connectionDialog();
+            return;
+        }
+        io.execute(() -> {
+            try {
+                JSONObject response = request("/api/v1/providers/kite/login");
+                String loginUrl = response.optString("login_url", "");
+                if (loginUrl.isEmpty()) throw new IllegalStateException("Backend did not return a Kite login URL.");
+                ui.post(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(loginUrl))));
+            } catch (Exception e) {
+                ui.post(() -> new AlertDialog.Builder(this).setTitle("Kite login unavailable")
+                        .setMessage(e.getMessage()).setPositiveButton("OK", null).show());
+            }
+        });
     }
 
     private JSONObject request(String path) throws Exception {
@@ -223,6 +271,32 @@ public class MainActivity extends Activity {
         return payload;
     }
 
+    private JSONObject postRequest(String path, JSONObject payload) throws Exception {
+        URL url = new URL(engineUrl() + path);
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        connection.setRequestMethod("POST");
+        connection.setDoOutput(true);
+        connection.setConnectTimeout(12000);
+        connection.setReadTimeout(20000);
+        connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty("Content-Type", "application/json");
+        connection.setRequestProperty("X-API-Key", apiKey());
+        try (OutputStream out = connection.getOutputStream()) {
+            out.write(payload.toString().getBytes("UTF-8"));
+        }
+        int status = connection.getResponseCode();
+        InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
+        StringBuilder text = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream))) {
+            String line;
+            while ((line = reader.readLine()) != null) text.append(line);
+        }
+        connection.disconnect();
+        JSONObject result = new JSONObject(text.toString());
+        if (status < 200 || status >= 300) throw new IllegalStateException(result.optString("detail", "HTTP " + status));
+        return result;
+    }
+
     private void testConnection() {
         statusToast("Testing backend connection…");
         io.execute(() -> {
@@ -232,7 +306,7 @@ public class MainActivity extends Activity {
                     throw new IllegalStateException("Backend is reachable, but UPSTOX_ACCESS_TOKEN is not configured there.");
                 }
                 ui.post(() -> {
-                    statusToast("Connected to Upstox-backed engine.");
+                    statusToast("Connected · provider: " + result.optString("provider", activeProvider));
                     showOverview();
                 });
             } catch (Exception e) {
@@ -282,7 +356,7 @@ public class MainActivity extends Activity {
 
     private void showMarkets() {
         base("Top 10 NSE setups");
-        card("LIVE DATA SOURCE", "Upstox market quote snapshots + current-day 5-minute candles + daily historical candles. This is a fresh scan, not a continuous tick chart.");
+        card("MARKET DATA SOURCE", scanPayload == null ? "Selected provider: " + activeProvider : scanPayload.optString("provider", activeProvider) + "\\n" + scanPayload.optString("data_mode", "Provider feed") + "\\nFree data may be delayed; no free-feed BUY signal is enabled.");
         actionButton(scanning ? "Scanning…" : "Refresh live Top 10", this::fetchScan);
         if (scanPayload != null) {
             card("SCAN STATUS", scanPayload.optString("market_session", "—")
@@ -383,8 +457,8 @@ public class MainActivity extends Activity {
                 prefs.edit().putFloat("risk_budget", (float) riskBudget).apply();
             }
         });
-        actionButton("Configure private backend", this::connectionDialog);
-        card("SECURITY", "The Upstox bearer token is stored only on the backend. The Android app stores the backend URL and a separate app-service key. Use HTTPS and keep the backend private.");
+        actionButton("Configure backend / switch data provider", this::connectionDialog);\n        actionButton("Connect / renew Zerodha Kite login", this::connectKite);
+        card("SECURITY", "Broker API secrets and access tokens stay on the backend. The app stores only its private service key and provider selection. Use HTTPS. Kite sessions expire at 6 AM the next day and require a fresh login.");
         card("EXECUTION", "Research and suggestions only. No broker orders, auto-entry, auto-exit, or real-money execution are available.");
         card("RISK NOTE", "Suggested quantity is floor(risk budget ÷ distance from entry trigger to stop). Actual loss can exceed this due to gaps, slippage, liquidity, charges and execution.");
     }
