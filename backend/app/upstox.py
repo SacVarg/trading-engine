@@ -24,6 +24,9 @@ class UpstoxError(RuntimeError):
 
 
 class UpstoxProvider:
+    supports_live_entries = True
+    name = "Upstox"
+    mode = "Upstox quote snapshots + historical daily and intraday candles"
     def __init__(self, access_token: str):
         if not access_token:
             raise UpstoxError("UPSTOX_ACCESS_TOKEN is not configured")
