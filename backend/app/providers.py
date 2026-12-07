@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 import time
@@ -110,7 +111,14 @@ class YahooFinanceProvider:
         return self._candles(instrument_key, "1d", period)
 
     def intraday_candles(self, instrument_key: str, interval: int = 5):
-        return self._candles(instrument_key, f"{interval}m", "5d")
+        rows = self._candles(instrument_key, f"{interval}m", "5d")
+        if not rows:
+            return rows
+        # Yahoo returns several sessions; VWAP must be calculated only for
+        # the most recent available trading session, not across five days.
+        latest_day = datetime.fromisoformat(rows[-1][0]).astimezone(ZoneInfo("Asia/Kolkata")).date()
+        return [row for row in rows
+                if datetime.fromisoformat(row[0]).astimezone(ZoneInfo("Asia/Kolkata")).date() == latest_day]
 
 
 class KiteProvider:
