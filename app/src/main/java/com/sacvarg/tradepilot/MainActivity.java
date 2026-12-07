@@ -367,9 +367,9 @@ public class MainActivity extends Activity {
                 JSONObject components = marketMood.optJSONObject("components");
                 if (components != null) {
                     JSONObject vix = components.optJSONObject("india_vix");
-                    JSONObject breadth = components.optJSONObject("market_breadth");
+                    JSONObject breadth = components.optJSONObject("watchlist_breadth");
                     if (vix != null && vix.optBoolean("available")) moodText += "\nIndia VIX: " + fmt(vix.optDouble("value")) + " · " + vix.optString("mood");
-                    if (breadth != null) moodText += "\nBreadth: " + breadth.optInt("advancing") + " advancing / " + breadth.optInt("declining") + " declining";
+                    if (breadth != null) moodText += "\nWatchlist breadth: " + breadth.optInt("advancing") + " advancing / " + breadth.optInt("declining") + " declining";
                 }
                 if (marketMood.optBoolean("risk_event")) moodText += "\nEvent-risk flag active";
                 moodText += "\n" + marketMood.optString("note", "");
