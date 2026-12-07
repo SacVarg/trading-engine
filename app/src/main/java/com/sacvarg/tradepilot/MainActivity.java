@@ -384,7 +384,7 @@ public class MainActivity extends Activity {
             String change = stock.has("change_percent")
                     ? String.format(Locale.US, "%+.2f%%", stock.optDouble("change_percent")) : "—";
             String detail = inr(stock.optDouble("last_price", 0)) + "  •  " + change
-                    + "\nScore: " + stock.optInt("score") + "/100  •  " + action
+                    + "\nCombined: " + stock.optInt("combined_score", stock.optInt("score")) + "/100  •  Technical: " + stock.optInt("score") + "  •  " + action
                     + "\nEntry trigger: " + inr(stock.optDouble("entry_trigger", 0))
                     + "  •  Stop: " + inr(stock.optDouble("stop_loss", 0))
                     + "\nTarget 1R: " + inr(stock.optDouble("target_1r", 0))
