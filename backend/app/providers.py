@@ -81,7 +81,10 @@ class YahooFinanceProvider:
     def quotes(self, instrument_keys: list[str]) -> dict[str, dict[str, Any]]:
         result = {}
         for symbol in instrument_keys:
-            chart = self._chart(symbol, "1d", "5d")
+            try:
+                chart = self._chart(symbol, "1d", "5d")
+            except ProviderError:
+                continue
             meta = chart.get("meta", {})
             price = meta.get("regularMarketPrice")
             previous = meta.get("chartPreviousClose") or meta.get("previousClose")
@@ -94,7 +97,8 @@ class YahooFinanceProvider:
                 "instrument_token": symbol,
                 "last_price": float(price),
                 "ohlc": {"close": float(previous or 0)},
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.fromtimestamp(meta.get("regularMarketTime"), timezone.utc).isoformat()
+                    if meta.get("regularMarketTime") else None,
                 "last_trade_time": None,
             }
         return result
