@@ -376,6 +376,14 @@ public class MainActivity extends Activity {
                 }
                 if (marketMood.optBoolean("risk_event")) moodText += "\nEvent-risk flag active";
                 moodText += "\n" + marketMood.optString("note", "");
+                JSONArray headlines = marketMood.optJSONArray("articles");
+                if (headlines != null) {
+                    for (int h = 0; h < Math.min(3, headlines.length()); h++) {
+                        JSONObject headline = headlines.optJSONObject(h);
+                        if (headline != null) moodText += "\n• " + headline.optString("title", "")
+                                + " (" + headline.optInt("tone_score") + ")";
+                    }
+                }
                 card("MARKET MOOD", moodText);
             }
             card("SCAN STATUS", scanPayload.optString("market_session", "—")
@@ -440,8 +448,14 @@ public class MainActivity extends Activity {
             detail.append("Resistance: ").append(resistance == null ? "—" : inr(resistance.optDouble("low")) + "–" + inr(resistance.optDouble("high"))).append("\n");
         }
         JSONObject sentiment = stock.optJSONObject("sentiment");
-        if (sentiment != null) detail.append("NEWS SENTIMENT: ").append(sentiment.optInt("score", 50)).append("/100 · ")
-                .append(sentiment.optInt("article_count")).append(" ticker headlines\n");
+        if (sentiment != null) {
+            detail.append("NEWS SENTIMENT: ").append(sentiment.optInt("score", 50)).append("/100 · ")
+                    .append(sentiment.optInt("article_count")).append(" ticker headlines (")
+                    .append(sentiment.optString("scope", "market")).append(")\n");
+            JSONArray matched = sentiment.optJSONArray("matched_headlines");
+            if (matched != null) for (int h = 0; h < matched.length(); h++)
+                detail.append("• ").append(matched.optString(h)).append("\n");
+        }
         detail.append("WHY THIS RANKING\n");
         if (reasons != null) {
             for (int i = 0; i < reasons.length(); i++) detail.append("• ").append(reasons.optString(i)).append("\n");
