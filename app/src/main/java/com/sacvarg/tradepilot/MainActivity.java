@@ -2,40 +2,394 @@ package com.sacvarg.tradepilot;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.text.NumberFormat;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-  private final int bg=Color.rgb(11,18,32), panel=Color.rgb(21,31,48), muted=Color.rgb(130,144,165), green=Color.rgb(57,214,160), red=Color.rgb(255,113,133), white=Color.WHITE;
-  private final NumberFormat nf=NumberFormat.getNumberInstance(new Locale("en","IN"));
-  private final String[] symbols={"RELIANCE","HDFCBANK","INFY","ICICIBANK","TCS","SBIN"};
-  private final String[] names={"Reliance Industries","HDFC Bank","Infosys","ICICI Bank","Tata Consultancy Services","State Bank of India"};
-  private final double[] prices={1485.20,1762.40,1841.75,1298.10,4128.60,824.35};
-  private final double[] changes={1.42,.86,-.34,1.08,-.62,.55};
-  private final int[] scores={82,76,61,79,54,68};
-  private final ArrayList<Position> positions=new ArrayList<>();
-  private double cash=100000, maxRisk=500;
-  private LinearLayout root, body;
-  private TextView notice;
-  static class Position { String symbol; int qty; double entry; Position(String s,int q,double e){symbol=s;qty=q;entry=e;} double pnl(double mark){return (mark-entry)*qty;} }
-  private String money(double v){return "₹"+nf.format(v);}
-  @Override public void onCreate(Bundle b){super.onCreate(b); showHome();}
-  private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
-  private void base(String title){root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(bg);root.setPadding(20,18,20,10);setContentView(root);TextView brand=text("TRADEPILOT   •   PAPER MODE",12,green,true);root.addView(brand);TextView h=text(title,25,white,true);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=8;hp.bottomMargin=16;root.addView(h,hp);ScrollView sc=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));LinearLayout nav=new LinearLayout(this);nav.setGravity(Gravity.CENTER);String[] tabs={"Overview","Markets","Positions","Risk"};for(int i=0;i<tabs.length;i++){final int x=i;Button bt=new Button(this);bt.setText(tabs[i]);bt.setTextSize(10);bt.setOnClickListener(v->{if(x==0)showHome();if(x==1)showMarkets();if(x==2)showPositions();if(x==3)showRisk();});nav.addView(bt,new LinearLayout.LayoutParams(0,52,1));}root.addView(nav);}
-  private void card(String title,String detail){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(15,14,15,14);c.setBackgroundColor(panel);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=10;body.addView(c,p);c.addView(text(title,16,white,true));TextView d=text(detail,12,muted,false);d.setPadding(0,7,0,0);c.addView(d);}
-  private void button(String label,Runnable action){Button b=new Button(this);b.setText(label);b.setOnClickListener(v->action.run());body.addView(b,new LinearLayout.LayoutParams(-1,-2));}
-  private double unrealized(){double x=0;for(Position p:positions)x+=p.pnl(prices[index(p.symbol)]);return x;}
-  private int index(String s){for(int i=0;i<symbols.length;i++)if(symbols[i].equals(s))return i;return 0;}
-  private void showHome(){base("Trading desk");card("PAPER ACCOUNT EQUITY",money(cash+positions.size()*0+positions.stream().mapToDouble(p->p.qty*prices[index(p.symbol)]).sum()));card("Available cash",money(cash)+"     •     Open positions: "+positions.size());card("Unrealized P&L",money(unrealized()));card("Market brief","Rule-based illustrative sample signals · no live market feed or AI prediction");notice=text("Paper account ready · ₹1,00,000 virtual cash",12,green,false);body.addView(notice);button("Scan sample watchlist",()->{notice.setText("Scan complete · "+Arrays.stream(scores).filter(s->s>=70).count()+" illustrative setups passed demo filter");});button("Browse market",this::showMarkets);card("Important","Demo prices and scores are illustrative. No broker connection and no real orders.");}
-  private void showMarkets(){base("Market scanner");card("NSE SAMPLE WATCHLIST","Tap a stock to inspect the illustrative setup and open a paper trade.");for(int i=0;i<symbols.length;i++){final int n=i;card(symbols[i]+"  ·  "+money(prices[i]),names[i]+"\n"+(changes[i]>=0?"+":"")+changes[i]+"%   •   Demo score "+scores[i]+"/100\n"+setup(i));button("Trade "+symbols[i],()->ticket(n));}}
-  private String setup(int i){return new String[]{"VWAP reclaim · volume expansion","Relative strength · trend","Momentum weakening","Breakout watch · sector strength","Below VWAP · avoid chasing","Range compression"}[i];}
-  private void ticket(int i){EditText q=new EditText(this);q.setInputType(2);q.setText("5");new AlertDialog.Builder(this).setTitle("Paper BUY · "+symbols[i]).setMessage("Indicative demo price: "+money(prices[i])+"\nSetup: "+setup(i)+"\nDemo score: "+scores[i]+"/100\nQuantity:").setView(q).setNegativeButton("Cancel",null).setPositiveButton("Buy paper",(d,w)->{int qty;try{qty=Integer.parseInt(q.getText().toString());}catch(Exception e){qty=0;}double risk=prices[i]*qty*.01;if(qty<1||risk>maxRisk||cash<prices[i]*qty){new AlertDialog.Builder(this).setMessage("Order blocked: check quantity, virtual cash and per-trade risk limit.").setPositiveButton("OK",null).show();return;}cash-=prices[i]*qty;positions.add(new Position(symbols[i],qty,prices[i]));new AlertDialog.Builder(this).setMessage("Paper order filled: BUY "+qty+" "+symbols[i]+" @ "+money(prices[i])).setPositiveButton("OK",(a,b2)->showPositions()).show();}).show();}
-  private void showPositions(){base("Open positions");if(positions.isEmpty()){card("No open positions","Open a paper trade from Markets.");return;}for(Position p:new ArrayList<>(positions)){double pnl=p.pnl(prices[index(p.symbol)]);card(p.symbol+"  ·  LONG PAPER",p.qty+" shares · Entry "+money(p.entry)+"\nUnrealized P&L: "+money(pnl));button("Close "+p.symbol+" paper position",()->{cash+=p.qty*prices[index(p.symbol)];positions.remove(p);new AlertDialog.Builder(this).setMessage("Paper position closed. Realized P&L: "+money(pnl)).setPositiveButton("OK",(d,w)->showPositions()).show();});}}
-  private void showRisk(){base("Risk controls");card("Per-trade maximum estimated risk",money(maxRisk));SeekBar seek=new SeekBar(this);seek.setMax(2400);seek.setProgress((int)((maxRisk-100)/1));body.addView(seek);TextView val=text("Limit: "+money(maxRisk),16,green,true);body.addView(val);seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int p,boolean u){maxRisk=100+p;val.setText("Limit: "+money(maxRisk));}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});card("Trading mode","Paper only");card("Broker integration","Not connected");card("Daily loss limit","Not implemented in this prototype");card("Risk note","A demo 1% risk estimate is used to block oversized sample orders. This is not a production risk governor.");}
+    private final int bg = Color.rgb(11, 18, 32);
+    private final int panel = Color.rgb(21, 31, 48);
+    private final int muted = Color.rgb(150, 163, 184);
+    private final int green = Color.rgb(57, 214, 160);
+    private final int amber = Color.rgb(255, 190, 90);
+    private final int white = Color.WHITE;
+    private final NumberFormat money = NumberFormat.getNumberInstance(new Locale("en", "IN"));
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ArrayList<JSONObject> stocks = new ArrayList<>();
+    private SharedPreferences prefs;
+    private LinearLayout root;
+    private LinearLayout body;
+    private TextView statusView;
+    private JSONObject scanPayload;
+    private double riskBudget = 500.0;
+    private boolean scanning = false;
+
+    private String engineUrl() {
+        return prefs.getString("engine_url", "").trim().replaceAll("/+$", "");
+    }
+
+    private String apiKey() {
+        return prefs.getString("app_api_key", "");
+    }
+
+    private String inr(double value) {
+        if (value <= 0 || Double.isNaN(value)) return "—";
+        return "₹" + money.format(value);
+    }
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences("tradepilot_private", MODE_PRIVATE);
+        riskBudget = prefs.getFloat("risk_budget", 500f);
+        showOverview();
+    }
+
+    @Override
+    protected void onDestroy() {
+        io.shutdownNow();
+        super.onDestroy();
+    }
+
+    private TextView label(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(null, Typeface.BOLD);
+        return t;
+    }
+
+    private void base(String title) {
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(bg);
+        root.setPadding(20, 18, 20, 10);
+        setContentView(root);
+
+        root.addView(label("TRADEPILOT  •  NSE RESEARCH", 12, green, true));
+        TextView heading = label(title, 25, white, true);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+        hp.topMargin = 8;
+        hp.bottomMargin = 16;
+        root.addView(heading, hp);
+
+        ScrollView scroll = new ScrollView(this);
+        body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(body);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER);
+        String[] tabs = {"Overview", "Top 10", "Indicators", "Risk"};
+        for (int i = 0; i < tabs.length; i++) {
+            final int tab = i;
+            Button b = new Button(this);
+            b.setText(tabs[i]);
+            b.setTextSize(10);
+            b.setAllCaps(false);
+            b.setOnClickListener(v -> {
+                if (tab == 0) showOverview();
+                else if (tab == 1) showMarkets();
+                else if (tab == 2) showIndicators();
+                else showRisk();
+            });
+            nav.addView(b, new LinearLayout.LayoutParams(0, 52, 1));
+        }
+        root.addView(nav);
+    }
+
+    private void card(String title, String detail) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(15, 14, 15, 14);
+        c.setBackgroundColor(panel);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.bottomMargin = 10;
+        body.addView(c, p);
+        c.addView(label(title, 15, white, true));
+        TextView d = label(detail, 12, muted, false);
+        d.setPadding(0, 7, 0, 0);
+        c.addView(d);
+    }
+
+    private void actionButton(String title, Runnable action) {
+        Button b = new Button(this);
+        b.setText(title);
+        b.setAllCaps(false);
+        b.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.bottomMargin = 9;
+        body.addView(b, p);
+    }
+
+    private void showOverview() {
+        base("Market intelligence");
+        boolean configured = !engineUrl().isEmpty() && apiKey().length() >= 32;
+        card("DATA ENGINE", configured
+                ? "Backend configured\n" + engineUrl()
+                : "Not connected. Configure your private HTTPS backend to load real market data.");
+        actionButton("Connect / configure data engine", this::connectionDialog);
+        actionButton(scanning ? "Scanning NSE watchlist…" : "Scan live NSE Top 10", this::fetchScan);
+        if (scanPayload != null) {
+            card("LAST SCAN", scanPayload.optString("scan_timestamp", "—")
+                    + "\nProvider: " + scanPayload.optString("provider", "—")
+                    + "\nMarket data: " + scanPayload.optString("data_mode", "—")
+                    + "\nCandidates returned: " + stocks.size());
+        } else {
+            card("WHAT THIS APP DOES", "Ranks a configured liquid NSE equity watchlist using daily history, live quote snapshots and intraday indicators. It proposes a setup plan; you place any trade yourself in your broker app.");
+        }
+        card("IMPORTANT", "No automatic order placement. No guaranteed-profit prediction. A BUY SETUP is a rules-based technical condition, not a promise that the trade will win.");
+    }
+
+    private void connectionDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setPadding(18, 8, 18, 0);
+        form.setOrientation(LinearLayout.VERTICAL);
+        EditText url = new EditText(this);
+        url.setSingleLine(true);
+        url.setHint("https://your-private-backend.example");
+        url.setText(engineUrl());
+        form.addView(url);
+        EditText key = new EditText(this);
+        key.setSingleLine(true);
+        key.setHint("Private app API key (32+ characters)");
+        key.setInputType(129);
+        key.setText(apiKey());
+        form.addView(key);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Connect market engine")
+                .setMessage("Enter your private backend URL and app key. Your Upstox token stays on the backend and is never entered into this app.")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save & test", (dialog, which) -> {
+                    String baseUrl = url.getText().toString().trim().replaceAll("/+$", "");
+                    String secret = key.getText().toString().trim();
+                    if (!baseUrl.startsWith("https://") || secret.length() < 32) {
+                        new AlertDialog.Builder(this)
+                                .setMessage("Use an HTTPS backend URL and an app API key at least 32 characters long.")
+                                .setPositiveButton("OK", null).show();
+                        return;
+                    }
+                    prefs.edit().putString("engine_url", baseUrl).putString("app_api_key", secret).apply();
+                    testConnection();
+                }).show();
+    }
+
+    private JSONObject request(String path) throws Exception {
+        String baseUrl = engineUrl();
+        if (baseUrl.isEmpty()) throw new IllegalStateException("Configure the backend URL first.");
+        URL url = new URL(baseUrl + path);
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        connection.setRequestMethod("GET");
+        connection.setConnectTimeout(12000);
+        connection.setReadTimeout(45000);
+        connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty("X-API-Key", apiKey());
+        int status = connection.getResponseCode();
+        InputStream stream = status >= 200 && status < 300
+                ? connection.getInputStream() : connection.getErrorStream();
+        StringBuilder text = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream))) {
+            String line;
+            while ((line = reader.readLine()) != null) text.append(line);
+        }
+        connection.disconnect();
+        JSONObject payload = new JSONObject(text.toString());
+        if (status < 200 || status >= 300) {
+            throw new IllegalStateException(payload.optString("detail", "Backend request failed: HTTP " + status));
+        }
+        return payload;
+    }
+
+    private void testConnection() {
+        statusToast("Testing backend connection…");
+        io.execute(() -> {
+            try {
+                JSONObject result = request("/health");
+                if (!result.optBoolean("provider_configured", false)) {
+                    throw new IllegalStateException("Backend is reachable, but UPSTOX_ACCESS_TOKEN is not configured there.");
+                }
+                ui.post(() -> {
+                    statusToast("Connected to Upstox-backed engine.");
+                    showOverview();
+                });
+            } catch (Exception e) {
+                ui.post(() -> new AlertDialog.Builder(this)
+                        .setTitle("Connection not ready")
+                        .setMessage(e.getMessage())
+                        .setPositiveButton("OK", null).show());
+            }
+        });
+    }
+
+    private void fetchScan() {
+        if (engineUrl().isEmpty() || apiKey().length() < 32) {
+            connectionDialog();
+            return;
+        }
+        if (scanning) return;
+        scanning = true;
+        showMarkets();
+        statusToast("Fetching quotes and analysing historical candles…");
+        io.execute(() -> {
+            try {
+                String path = "/api/v1/scan/top?limit=10&risk_budget=" + (int) riskBudget + "&refresh=true";
+                JSONObject result = request(path);
+                JSONArray rows = result.optJSONArray("ranked_stocks");
+                ArrayList<JSONObject> fresh = new ArrayList<>();
+                if (rows != null) for (int i = 0; i < rows.length(); i++) fresh.add(rows.getJSONObject(i));
+                ui.post(() -> {
+                    stocks.clear();
+                    stocks.addAll(fresh);
+                    scanPayload = result;
+                    scanning = false;
+                    showMarkets();
+                    statusToast("Scan complete · " + stocks.size() + " stocks analysed");
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    scanning = false;
+                    showMarkets();
+                    new AlertDialog.Builder(this).setTitle("Scan failed")
+                            .setMessage(e.getMessage())
+                            .setPositiveButton("OK", null).show();
+                });
+            }
+        });
+    }
+
+    private void showMarkets() {
+        base("Top 10 NSE setups");
+        card("LIVE DATA SOURCE", "Upstox market quote snapshots + current-day 5-minute candles + daily historical candles. This is a fresh scan, not a continuous tick chart.");
+        actionButton(scanning ? "Scanning…" : "Refresh live Top 10", this::fetchScan);
+        if (scanPayload != null) {
+            card("SCAN STATUS", scanPayload.optString("market_session", "—")
+                    + "  •  " + scanPayload.optString("scan_timestamp", "—")
+                    + "\nUniverse: " + scanPayload.optString("universe_count", "—")
+                    + "  •  Analysed: " + scanPayload.optString("analysed_count", "—")
+                    + "  •  Skipped: " + scanPayload.optString("skipped_count", "—"));
+        }
+        if (stocks.isEmpty()) {
+            card("NO LIVE RESULTS YET", "Connect the private backend and tap Refresh live Top 10. No placeholder prices or made-up stock scores are displayed.");
+            return;
+        }
+        for (int i = 0; i < stocks.size(); i++) {
+            JSONObject stock = stocks.get(i);
+            String symbol = stock.optString("symbol", "—");
+            String action = stock.optString("action", "NO_TRADE").replace('_', ' ');
+            String change = stock.has("change_percent")
+                    ? String.format(Locale.US, "%+.2f%%", stock.optDouble("change_percent")) : "—";
+            String detail = inr(stock.optDouble("last_price", 0)) + "  •  " + change
+                    + "\nScore: " + stock.optInt("score") + "/100  •  " + action
+                    + "\nEntry trigger: " + inr(stock.optDouble("entry_trigger", 0))
+                    + "  •  Stop: " + inr(stock.optDouble("stop_loss", 0))
+                    + "\nTarget 1R: " + inr(stock.optDouble("target_1r", 0))
+                    + "  •  Target 2R: " + inr(stock.optDouble("target_2r", 0));
+            card((i + 1) + ". " + symbol + "  ·  " + action, detail);
+            final JSONObject selected = stock;
+            actionButton("View indicators & rationale · " + symbol, () -> showStockDetail(selected));
+        }
+        card("SIGNAL RULE", "BUY SETUP is only shown when the market session is open, the 5-minute data is fresh, price is above VWAP, RSI is in range and daily MACD is positive. Otherwise the scanner says WATCH, AVOID or NO TRADE.");
+    }
+
+    private void showStockDetail(JSONObject stock) {
+        JSONObject indicators = stock.optJSONObject("indicators");
+        JSONArray reasons = stock.optJSONArray("reasons");
+        StringBuilder detail = new StringBuilder();
+        detail.append("Signal: ").append(stock.optString("action")).append("\n");
+        detail.append("Score: ").append(stock.optInt("score")).append("/100\n");
+        detail.append("Last price: ").append(inr(stock.optDouble("last_price"))).append("\n");
+        detail.append("Quote time: ").append(stock.optString("quote_timestamp", "—")).append("\n\n");
+        detail.append("ENTRY PLAN (indicative only)\n");
+        detail.append("Trigger: ").append(inr(stock.optDouble("entry_trigger"))).append("\n");
+        detail.append("Stop: ").append(inr(stock.optDouble("stop_loss"))).append("\n");
+        detail.append("Target 1R: ").append(inr(stock.optDouble("target_1r"))).append("\n");
+        detail.append("Target 2R: ").append(inr(stock.optDouble("target_2r"))).append("\n");
+        detail.append("Quantity at risk budget: ").append(stock.optInt("suggested_quantity")).append("\n\n");
+        if (indicators != null) {
+            detail.append("INDICATORS\n");
+            detail.append("RSI 14: ").append(fmt(indicators.optDouble("rsi14", Double.NaN))).append("\n");
+            detail.append("MACD histogram: ").append(fmt(indicators.optDouble("macd_hist", Double.NaN))).append("\n");
+            detail.append("ADX 14: ").append(fmt(indicators.optDouble("adx14", Double.NaN))).append("\n");
+            detail.append("EMA 20 / 50: ").append(inr(indicators.optDouble("ema20"))).append(" / ").append(inr(indicators.optDouble("ema50"))).append("\n");
+            detail.append("VWAP (5m): ").append(inr(indicators.optDouble("intraday_vwap"))).append("\n");
+            detail.append("ATR 14: ").append(inr(indicators.optDouble("atr14"))).append("\n");
+            detail.append("Relative volume: ").append(fmt(indicators.optDouble("relative_volume", Double.NaN))).append("\n\n");
+        }
+        detail.append("WHY THIS RANKING\n");
+        if (reasons != null) {
+            for (int i = 0; i < reasons.length(); i++) detail.append("• ").append(reasons.optString(i)).append("\n");
+        }
+        detail.append("\nConfirm the live price, liquidity, spread, costs and stop placement in your broker platform. The app does not place orders.");
+        new AlertDialog.Builder(this).setTitle(stock.optString("symbol", "Stock setup"))
+                .setMessage(detail.toString()).setPositiveButton("Close", null).show();
+    }
+
+    private String fmt(double value) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) return "—";
+        return String.format(Locale.US, "%.2f", value);
+    }
+
+    private void showIndicators() {
+        base("Indicator engine");
+        card("DAILY TREND", "EMA 9 / 20 / 50 / 200 and SMA 20 / 50. Checks whether price and shorter averages are aligned above longer averages.");
+        card("MOMENTUM", "RSI 14, MACD 12 / 26 / 9 and Stochastic 14 / 3. Measures momentum and whether it is strengthening or becoming stretched.");
+        card("TREND STRENGTH", "ADX 14 with +DI / −DI. Helps distinguish directional movement from a weak or sideways trend.");
+        card("VOLATILITY", "ATR 14 and Bollinger Bands (20, 2). Used to understand range/volatility and derive an indicative stop distance.");
+        card("VOLUME", "On-Balance Volume and latest daily volume versus its 20-day median. Volume is a confirmation input, not a standalone buy signal.");
+        card("INTRADAY CONFIRMATION", "5-minute VWAP, EMA 9 / 20 and ATR. BUY SETUP requires a fresh current-session bar and price above VWAP.");
+        card("ENTRY / EXIT PLAN", "Entry trigger above the most recent completed 5-minute high; stop derived from 5-minute ATR and VWAP; first target at 1R and second at 2R. Quantity is estimated from your rupee risk budget.");
+        card("MODEL TRANSPARENCY", "This release uses a transparent weighted rules score, not a trained AI model. A later ML model should only be added after point-in-time data, walk-forward backtests and out-of-sample validation.");
+    }
+
+    private void showRisk() {
+        base("Risk & connection");
+        card("PER-TRADE RISK BUDGET", inr(riskBudget) + " maximum planned loss at the proposed stop, before slippage and charges.");
+        SeekBar seek = new SeekBar(this);
+        seek.setMax(199);
+        seek.setProgress(Math.max(0, Math.min(199, (int) (riskBudget / 50) - 1)));
+        body.addView(seek);
+        TextView value = label("Risk budget: " + inr(riskBudget), 14, green, true);
+        body.addView(value);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                riskBudget = (progress + 1) * 50.0;
+                value.setText("Risk budget: " + inr(riskBudget));
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                prefs.edit().putFloat("risk_budget", (float) riskBudget).apply();
+            }
+        });
+        actionButton("Configure private backend", this::connectionDialog);
+        card("SECURITY", "The Upstox bearer token is stored only on the backend. The Android app stores the backend URL and a separate app-service key. Use HTTPS and keep the backend private.");
+        card("EXECUTION", "Research and suggestions only. No broker orders, auto-entry, auto-exit, or real-money execution are available.");
+        card("RISK NOTE", "Suggested quantity is floor(risk budget ÷ distance from entry trigger to stop). Actual loss can exceed this due to gaps, slippage, liquidity, charges and execution.");
+    }
+
+    private void statusToast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
 }
