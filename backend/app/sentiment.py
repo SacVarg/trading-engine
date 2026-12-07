@@ -134,13 +134,13 @@ def fetch_market_sentiment(symbols: list[str], changes: dict[str, float | None] 
     return {
         "available": available, "score": score, "label": label,
         "article_count": len(scored), "risk_event": bool(risk_event),
-        "source": "GDELT DOC 2.0 + Yahoo India VIX + scanned-stock breadth",
+        "source": "GDELT DOC 2.0 + Yahoo India VIX + scanned-watchlist breadth",
         "as_of": datetime.now(timezone.utc).isoformat(),
-        "components": {"headline_score": news_score, "india_vix": vix, "market_breadth": breadth},
+        "components": {"headline_score": news_score, "india_vix": vix, "watchlist_breadth": breadth},
         "articles": [{"title": row[0], "tone_score": row[1],
                       "url": row[2].get("url"), "domain": row[2].get("domain"),
                       "seen_date": row[2].get("seendate")} for row in scored[:20]],
         "by_symbol": by_symbol,
         "error": news_error,
-        "note": "News lexicon + India VIX + scan breadth proxy. Not a validated investor-emotion measure; coverage is biased and can be manipulated.",
+        "note": "News lexicon + India VIX + scanned-watchlist breadth proxy. Not a validated investor-emotion measure; coverage is biased and can be manipulated.",
     }
