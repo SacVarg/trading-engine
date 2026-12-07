@@ -72,7 +72,7 @@ def fetch_market_sentiment(symbols: list[str]) -> dict[str, Any]:
         else:
             local_score = score
         by_symbol[symbol] = {"score": local_score, "article_count": len(matching),
-                             "matched_headlines": [row[0] for row in matching[:3]]}
+                             "matched_headlines": [row[0] for row in matching[:3]],\n                             "scope": "ticker" if matching else "broad_market_fallback"}
     label = "POSITIVE" if score >= 60 else "NEGATIVE" if score <= 40 else "MIXED / NEUTRAL"
     return {"available": bool(scored), "score": score, "label": label,
             "article_count": len(scored), "risk_event": risk_event,
