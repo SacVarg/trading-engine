@@ -82,7 +82,7 @@ class YahooFinanceProvider:
         result = {}
         for symbol in instrument_keys:
             try:
-                chart = self._chart(symbol, "1d", "5d")
+                chart = self._chart(symbol, "1d", "2y")
             except ProviderError:
                 continue
             meta = chart.get("meta", {})
