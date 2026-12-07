@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
+import time
 
 from .upstox import UpstoxProvider, UpstoxError
 
@@ -20,6 +21,7 @@ class ProviderError(RuntimeError):
 
 
 class YahooFinanceProvider:
+    supports_live_entries = False
     name = "Yahoo Finance (free)"
     mode = "free Yahoo Finance chart data; delayed/availability varies; not an exchange-authorized live feed"
 
