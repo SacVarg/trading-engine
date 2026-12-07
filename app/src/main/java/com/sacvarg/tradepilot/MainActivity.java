@@ -361,11 +361,19 @@ public class MainActivity extends Activity {
         if (scanPayload != null) {
             JSONObject marketMood = scanPayload.optJSONObject("market_sentiment");
             if (marketMood != null) {
-                card("MARKET MOOD", marketMood.optString("label", "UNAVAILABLE") + " · "
+                String moodText = marketMood.optString("label", "UNAVAILABLE") + " · "
                         + marketMood.optInt("score", 50) + "/100 · "
-                        + marketMood.optInt("article_count") + " headlines"
-                        + (marketMood.optBoolean("risk_event") ? "\nEvent-risk flag active" : "")
-                        + "\n" + marketMood.optString("note", ""));
+                        + marketMood.optInt("article_count") + " headlines";
+                JSONObject components = marketMood.optJSONObject("components");
+                if (components != null) {
+                    JSONObject vix = components.optJSONObject("india_vix");
+                    JSONObject breadth = components.optJSONObject("market_breadth");
+                    if (vix != null && vix.optBoolean("available")) moodText += "\nIndia VIX: " + fmt(vix.optDouble("value")) + " · " + vix.optString("mood");
+                    if (breadth != null) moodText += "\nBreadth: " + breadth.optInt("advancing") + " advancing / " + breadth.optInt("declining") + " declining";
+                }
+                if (marketMood.optBoolean("risk_event")) moodText += "\nEvent-risk flag active";
+                moodText += "\n" + marketMood.optString("note", "");
+                card("MARKET MOOD", moodText);
             }
             card("SCAN STATUS", scanPayload.optString("market_session", "—")
                     + "  •  " + scanPayload.optString("scan_timestamp", "—")
