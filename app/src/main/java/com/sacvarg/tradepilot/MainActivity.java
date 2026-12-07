@@ -302,11 +302,14 @@ public class MainActivity extends Activity {
         io.execute(() -> {
             try {
                 JSONObject result = request("/health");
-                if (!result.optBoolean("provider_configured", false)) {
-                    throw new IllegalStateException("Backend is reachable, but UPSTOX_ACCESS_TOKEN is not configured there.");
+                if (!result.optBoolean("api_key_configured", false)) {
+                    throw new IllegalStateException("Backend is reachable but its APP_API_KEY is not configured.");
                 }
+                boolean providerReady = result.optBoolean("provider_configured", false);
                 ui.post(() -> {
-                    statusToast("Connected · provider: " + result.optString("provider", activeProvider));
+                    statusToast(providerReady
+                            ? "Backend connected · provider: " + result.optString("provider", activeProvider)
+                            : "Backend connected · finish " + result.optString("provider", activeProvider) + " authentication in Risk settings.");
                     showOverview();
                 });
             } catch (Exception e) {
