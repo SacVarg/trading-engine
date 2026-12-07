@@ -24,6 +24,16 @@ NEGATIVE = {
     "resign": -1, "resignation": -1, "recall": -1, "negative": -1,
     "fear": -1, "panic": -2, "uncertainty": -1, "risk-off": -2, "bearish": -2,
 }
+ALIASES = {
+    "RELIANCE": ("reliance industries",), "HDFCBANK": ("hdfc bank",),
+    "ICICIBANK": ("icici bank",), "INFY": ("infosys",),
+    "TCS": ("tata consultancy services",), "SBIN": ("state bank of india",),
+    "LT": ("larsen & toubro", "l&t"), "ITC": ("itc limited",),
+    "AXISBANK": ("axis bank",), "KOTAKBANK": ("kotak mahindra bank",),
+    "BAJFINANCE": ("bajaj finance",), "MARUTI": ("maruti suzuki",),
+    "SUNPHARMA": ("sun pharmaceutical", "sun pharma"),
+    "TATAMOTORS": ("tata motors",), "TATASTEEL": ("tata steel",),
+}
 RISK_TERMS = ("war", "attack", "sanction", "tariff", "rate hike", "inflation",
               "recession", "default", "crisis", "geopolitical", "terror", "conflict")
 
