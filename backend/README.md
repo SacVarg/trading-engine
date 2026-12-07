@@ -1,24 +1,37 @@
 # TradePilot private market-analysis backend
 
-This service connects TradePilot to **Upstox's official NSE market-data APIs**. It is a personal research/scanner service, not a trading bot. It has no order placement or broker trade permissions in its code.
+TradePilot is a **provider-independent, read-only NSE research app**. It ranks a configurable liquid-stock watchlist, calculates technical levels and risk plans, and enriches the ranking with public-news sentiment. It has no order-placement code or broker trading permissions.
 
-## Data source and account setup
+## Provider choices
 
-1. Create a personal Upstox Developer App: https://account.upstox.com/developer/apps
-2. Generate a personal access token in the developer dashboard. The backend uses it as a bearer token; Upstox's OAuth authorization-code flow is also documented at https://upstox.com/developer/api-documentation/authentication/.
-3. Copy `.env.example` to `.env`, set `UPSTOX_ACCESS_TOKEN`, and create a random `APP_API_KEY` with at least 32 characters.
-4. Start the service using Docker or the local commands below.
-5. Set the HTTPS backend URL and matching app API key in TradePilot's Risk / Connection settings, then request a scan.
+The backend exposes a common provider interface. Select the provider in TradePilot → Risk & connection → Configure backend / switch data provider. You can change providers without changing the Android app.
 
-Upstox documentation:
-- API policy: https://upstox.com/developer/api-documentation/api-usage-policy/
-- Live WebSocket feed: https://upstox.com/developer/api-documentation/v3/get-market-data-feed/
-- Full live quote snapshot: https://upstox.com/developer/api-documentation/get-full-market-quote/
-- Historical daily candles: https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/
-- Current-day 5-minute candles: https://upstox.com/developer/api-documentation/v3/get-intra-day-candle-data/
-- Instrument master: https://upstox.com/developer/api-documentation/instruments/
+| Provider | Cost / access | What it supplies | Important limits |
+|---|---|---|---|
+| Free historical / delayed (default) | Free best-effort Yahoo Finance chart endpoint | Daily history and recent 5-minute candles/quote metadata where available | Not an exchange-authorized live feed; timing and availability vary; rate limits/terms may change. TradePilot disables BUY_SETUP for this provider. |
+| Zerodha Kite Connect | Optional paid Kite Connect subscription | Quote snapshots and historical daily/intraday candles | Requires Kite developer app and daily login; access token expires at 6 AM next day. |
+| Upstox | Optional existing adapter | Quote snapshots and daily/intraday candles | Requires private Upstox token and remains optional. |
 
-**Usage restriction:** Upstox permits its API market data for your own private analysis, backtesting, and paper trading. Its current policy prohibits displaying/redistributing that data to other users or using it to serve other people's end-user apps. Keep this deployment private and do not offer it as a public data service. If this product is ever shared with other users, change to an exchange-authorised data vendor and confirm the data licence first. The NSE website itself prohibits automated scraping; do not use unofficial NSE website endpoints or scrape its option-chain/quote pages.
+The free provider is a development/research starting point, not a substitute for a licensed real-time NSE feed. Do not treat its price as a live executable quote. NSE market data is subject to exchange usage and sharing terms; see https://www.nseindia.com/static/market-data/nse-data-policy.
+
+## Free news sentiment
+
+TradePilot calls the GDELT DOC 2.0 public news API (no API key) for India market headlines. It computes a transparent headline lexicon score and matches headlines to scanned ticker symbols. A broad event-risk flag can downgrade BUY_SETUP to WATCH.
+
+This is a deliberately modest first implementation:
+- Headline tone is not a validated measure of investor emotion.
+- Ticker/company aliases are incomplete; generic market news may be used as a fallback.
+- News coverage is biased, duplicate stories occur, and rumours can be wrong.
+- If sentiment is unavailable, TradePilot falls back to the technical score and marks sentiment unavailable. Missing news is not interpreted as neutral.
+- A future FinBERT model can replace the lexicon behind the same sentiment interface after licence and deployment requirements are checked.
+
+## Technical analysis
+
+Daily indicators: EMA 9/20/50/200, SMA 20/50, RSI 14, MACD 12/26/9, Bollinger Bands, ATR 14, ADX/+DI/-DI, Stochastic, CCI, Williams %R, MFI, ROC and OBV/volume comparisons.
+
+Intraday indicators: 5-minute VWAP, EMA 9/20 and ATR. Support/resistance is estimated from local 5-bar swing pivots clustered into zones using ATR/price tolerance. These are heuristic zones, not guaranteed reversal levels.
+
+When news sentiment is available, ranking uses 70% technical score + 30% headline sentiment score. When it is unavailable, the scanner uses the technical score alone. The model is rules-based, not a trained prediction model, and has not been proven profitable.
 
 ## Run locally
 
@@ -31,37 +44,48 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env with your own credentials. Never commit it.
+# Set APP_API_KEY to a random value of at least 32 characters.
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 Health: `GET /health`
 
-Protected top-10 scan:
+Protected endpoints (send `X-API-Key`):
+- `GET /api/v1/providers` — available and connected provider status
+- `POST /api/v1/providers/active` — body `{"provider":"free_yahoo"}`, `kite` or `upstox`
+- `GET /api/v1/scan/top?limit=10&risk_budget=500&refresh=true`
+- `GET /api/v1/methodology`
+- `GET /api/v1/providers/kite/login` — obtains a short-lived Kite login URL
 
-```bash
-curl -H "X-API-Key: YOUR_APP_API_KEY" "http://127.0.0.1:8000/api/v1/scan/top?limit=10&risk_budget=500&refresh=true"
-```
+## Optional Kite Connect setup
 
-For an Android phone, host the API on a private HTTPS endpoint you control (or use a private VPN/tunnel such as Tailscale). Do not expose an unauthenticated server to the public internet. The app does not receive or store your Upstox access token.
+1. Create a Kite Connect developer app at https://developers.kite.trade/signup and choose the paid market-data plan if you need live WebSocket or historical market data.
+2. Set `KITE_API_KEY`, `KITE_API_SECRET`, and `KITE_REDIRECT_URL` in the backend environment. The redirect URL must be HTTPS and exactly match the URL registered in your Kite developer app.
+3. Open TradePilot → Risk & connection → Connect / renew Zerodha Kite login. The backend returns a Kite login URL; sign in on Zerodha's page.
+4. Zerodha redirects to the backend callback, which exchanges the short-lived request token and stores the access token in the private cache directory with restrictive file permissions.
+5. Select Zerodha Kite Connect in the provider selector. Repeat the login daily when the token expires.
 
-## What the scanner computes
+Kite's API secret and access token are never sent to the Android app. Do not paste credentials into chat or commit them to Git. Kite access tokens expire at 6 AM the next day. The backend callback uses a one-time random state with a 10-minute expiry.
 
-Daily bars: EMA 9/20/50/200, SMA 20/50, RSI 14, MACD 12/26/9, Bollinger Bands (20, 2), ATR 14, ADX 14 and directional indicators, Stochastic 14/3, OBV, and volume versus the 20-day median.
+Official Kite docs:
+- Login flow: https://kite.trade/docs/connect/v3/user/
+- Historical candles: https://kite.trade/docs/connect/v3/historical/
+- Market quotes: https://kite.trade/docs/connect/v3/market-quotes/
 
-Intraday bars: 5-minute VWAP, EMA 9/20 and ATR. The scanner uses Upstox's current quote snapshot for price and a 5-minute candle snapshot for session context.
+## Security and data-use notes
 
-The score is an explainable heuristic from 0–100. A `BUY_SETUP` is shown only when the score and mandatory market-session, VWAP, RSI, and MACD conditions align. Otherwise the action is `WATCH`, `AVOID`, or `NO_TRADE`. The entry trigger is above the last completed 5-minute high; the stop is ATR/VWAP-derived; the first/second targets are 1R/2R; suggested quantity is based on the risk budget supplied to the API.
+- Use a private HTTPS backend and a long random `APP_API_KEY`. Prefer a private VPN/tunnel rather than exposing the API publicly.
+- Keep `.env`, API keys, broker API secrets and access tokens out of Git.
+- The app stores only the backend URL, app-service key and selected provider. Broker credentials stay on the backend.
+- Market-data provider licences govern personal use and redistribution. Keep this a private personal research tool unless you have explicit rights to serve others.
+- This service is read-only. It cannot place, modify or cancel orders.
+- The free provider is capped to a small starter universe to reduce external API calls. Set `UNIVERSE_SYMBOLS` to customize it.
 
-The default scan universe is a configurable watchlist of 50 liquid large-cap NSE cash equities, not every listed NSE security and not a live index-constituent feed. Edit `UNIVERSE_SYMBOLS` to customize it.
+## Important limitations and validation
 
-## Important limitations
-
-- Current integration uses live REST quote snapshots plus current-day 5-minute candles and historical daily candles. It is not a persistent tick-by-tick WebSocket stream yet. The official Upstox WebSocket feed is documented and is the next low-latency enhancement.
-- This is a rules-based indicator ensemble, not a trained AI/ML model. It does not predict profits and is not validated as profitable.
-- No fundamental data, earnings, news sentiment, sector breadth, slippage, brokerage, STT/GST, taxes, price impact, or trading-holiday calendar is included yet.
-- Signals are suppressed when 5-minute session data is closed or stale. A scan outside market hours should not be read as a current entry recommendation.
-- Historical API limits and live feed subscription limits apply. The server caches scans briefly to reduce requests.
-- Keep `.env`, API tokens, and API keys out of Git. The mobile app's API key is a private app-service key, not your broker token.
-- Use the app as a research aid; place any real order yourself in your broker's platform after checking liquidity, charges, and the live price.
-
+- Free Yahoo data is best-effort, may be delayed or unavailable, and is not an exchange-authorized real-time feed. TradePilot suppresses BUY_SETUP for this provider.
+- The current implementation retrieves chart snapshots on scan, not continuous streaming. Kite/Upstox WebSocket streaming is a possible later enhancement.
+- GDELT sentiment uses a headline lexicon and event keywords, not a trained finance model. It should be validated before influencing real-money decisions.
+- No fundamental analysis, earnings calendar, complete market breadth, FII/DII data, transaction costs, slippage, taxes, or walk-forward backtest is included yet.
+- The default watchlist is a configurable subset of liquid NSE equities, not all listed companies.
+- Risk quantity is based on distance to the proposed stop and does not guarantee maximum loss; gaps, slippage, liquidity and charges can increase loss.
