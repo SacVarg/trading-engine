@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.sacvarg.tradepilot'
+    compileSdk 35
+    defaultConfig { applicationId 'com.sacvarg.tradepilot'; minSdk 24; targetSdk 35; versionCode 1; versionName '1.0.0'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        release {
+            if (System.getenv('SIGNING_STORE_FILE') != null) {
+                storeFile file(System.getenv('SIGNING_STORE_FILE'))
+                storePassword System.getenv('SIGNING_STORE_PASSWORD')
+                keyAlias 'tradepilot'
+                keyPassword System.getenv('SIGNING_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes { release { minifyEnabled false; if (System.getenv('SIGNING_STORE_FILE') != null) signingConfig signingConfigs.release } }
+}
