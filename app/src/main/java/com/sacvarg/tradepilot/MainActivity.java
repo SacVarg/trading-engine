@@ -356,7 +356,7 @@ public class MainActivity extends Activity {
 
     private void showMarkets() {
         base("Top 10 NSE setups");
-        card("MARKET DATA SOURCE", scanPayload == null ? "Selected provider: " + activeProvider : scanPayload.optString("provider", activeProvider) + "\\n" + scanPayload.optString("data_mode", "Provider feed") + "\\nFree data may be delayed; no free-feed BUY signal is enabled.");
+        card("MARKET DATA SOURCE", scanPayload == null ? "Selected provider: " + activeProvider : scanPayload.optString("provider", activeProvider) + "\n" + scanPayload.optString("data_mode", "Provider feed") + "\nFree data may be delayed; no free-feed BUY signal is enabled.");
         actionButton(scanning ? "Scanning…" : "Refresh live Top 10", this::fetchScan);
         if (scanPayload != null) {
             card("SCAN STATUS", scanPayload.optString("market_session", "—")
@@ -412,6 +412,17 @@ public class MainActivity extends Activity {
             detail.append("ATR 14: ").append(inr(indicators.optDouble("atr14"))).append("\n");
             detail.append("Relative volume: ").append(fmt(indicators.optDouble("relative_volume", Double.NaN))).append("\n\n");
         }
+        JSONObject levels = stock.optJSONObject("support_resistance");
+        if (levels != null) {
+            JSONObject support = levels.optJSONObject("support");
+            JSONObject resistance = levels.optJSONObject("resistance");
+            detail.append("SUPPORT / RESISTANCE\n");
+            detail.append("Support: ").append(support == null ? "—" : inr(support.optDouble("low")) + "–" + inr(support.optDouble("high"))).append("\n");
+            detail.append("Resistance: ").append(resistance == null ? "—" : inr(resistance.optDouble("low")) + "–" + inr(resistance.optDouble("high"))).append("\n");
+        }
+        JSONObject sentiment = stock.optJSONObject("sentiment");
+        if (sentiment != null) detail.append("NEWS SENTIMENT: ").append(sentiment.optInt("score", 50)).append("/100 · ")
+                .append(sentiment.optInt("article_count")).append(" ticker headlines\n");
         detail.append("WHY THIS RANKING\n");
         if (reasons != null) {
             for (int i = 0; i < reasons.length(); i++) detail.append("• ").append(reasons.optString(i)).append("\n");
@@ -457,7 +468,8 @@ public class MainActivity extends Activity {
                 prefs.edit().putFloat("risk_budget", (float) riskBudget).apply();
             }
         });
-        actionButton("Configure backend / switch data provider", this::connectionDialog);\n        actionButton("Connect / renew Zerodha Kite login", this::connectKite);
+        actionButton("Configure backend / switch data provider", this::connectionDialog);
+        actionButton("Connect / renew Zerodha Kite login", this::connectKite);
         card("SECURITY", "Broker API secrets and access tokens stay on the backend. The app stores only its private service key and provider selection. Use HTTPS. Kite sessions expire at 6 AM the next day and require a fresh login.");
         card("EXECUTION", "Research and suggestions only. No broker orders, auto-entry, auto-exit, or real-money execution are available.");
         card("RISK NOTE", "Suggested quantity is floor(risk budget ÷ distance from entry trigger to stop). Actual loss can exceed this due to gaps, slippage, liquidity, charges and execution.");
