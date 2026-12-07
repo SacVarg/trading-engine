@@ -152,7 +152,7 @@ def scan_market(provider: Any, limit: int = 10, risk_budget: float = 500.0) -> d
                 failures.append(f"{symbol}: {str(exc)[:180]}")
 
     # One GDELT request supplies broad market tone and ticker-specific headlines.
-    market_sentiment = fetch_market_sentiment([item["symbol"] for item in results])
+    market_sentiment = fetch_market_sentiment(\n        [item["symbol"] for item in results],\n        {item["symbol"]: item.get("change_percent") for item in results},\n    )
     sentiment_by_symbol = market_sentiment.get("by_symbol", {})
     for item in results:
         local = sentiment_by_symbol.get(item["symbol"], {})
@@ -177,7 +177,7 @@ def scan_market(provider: Any, limit: int = 10, risk_budget: float = 500.0) -> d
         "market_sentiment": market_sentiment,
         "ranking": "70% technical + 30% headline sentiment when available; technical-only fallback otherwise",
         "scan_timestamp": now.isoformat(),
-        "market_session": "OPEN" if any(item["current_session_data"] for item in results) else "CLOSED_OR_STALE",
+        "market_session": ("DELAYED_OR_UNVERIFIED" if not getattr(provider, "supports_live_entries", False)\n                           else "OPEN" if any(item["current_session_data"] for item in results) else "CLOSED_OR_STALE"),
         "universe": "Configured liquid NSE equity watchlist",
         "universe_count": len(by_symbol),
         "analysed_count": len(results),
