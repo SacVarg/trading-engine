@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
                 ? "Backend configured\n" + engineUrl()
                 : "Not connected. Configure your private HTTPS backend to load real market data.");
         actionButton("Connect / configure data engine", this::connectionDialog);
-        actionButton(scanning ? "Scanning NSE watchlist…" : "Scan live NSE Top 10", this::fetchScan);
+        actionButton(scanning ? "Scanning NSE watchlist…" : "Scan NSE Top 10", this::fetchScan);
         if (scanPayload != null) {
             card("LAST SCAN", scanPayload.optString("scan_timestamp", "—")
                     + "\nProvider: " + scanPayload.optString("provider", "—")
@@ -357,8 +357,16 @@ public class MainActivity extends Activity {
     private void showMarkets() {
         base("Top 10 NSE setups");
         card("MARKET DATA SOURCE", scanPayload == null ? "Selected provider: " + activeProvider : scanPayload.optString("provider", activeProvider) + "\n" + scanPayload.optString("data_mode", "Provider feed") + "\nFree data may be delayed; no free-feed BUY signal is enabled.");
-        actionButton(scanning ? "Scanning…" : "Refresh live Top 10", this::fetchScan);
+        actionButton(scanning ? "Scanning…" : "Refresh Top 10", this::fetchScan);
         if (scanPayload != null) {
+            JSONObject marketMood = scanPayload.optJSONObject("market_sentiment");
+            if (marketMood != null) {
+                card("MARKET MOOD", marketMood.optString("label", "UNAVAILABLE") + " · "
+                        + marketMood.optInt("score", 50) + "/100 · "
+                        + marketMood.optInt("article_count") + " headlines"
+                        + (marketMood.optBoolean("risk_event") ? "\\nEvent-risk flag active" : "")
+                        + "\\n" + marketMood.optString("note", ""));
+            }
             card("SCAN STATUS", scanPayload.optString("market_session", "—")
                     + "  •  " + scanPayload.optString("scan_timestamp", "—")
                     + "\nUniverse: " + scanPayload.optString("universe_count", "—")
