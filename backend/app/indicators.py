@@ -313,3 +313,31 @@ def score_setup(
         "suggested_quantity": suggested_quantity,
         "reward_risk": 2.0 if action == "BUY_SETUP" else None,
     }
+
+
+def support_resistance(frame: pd.DataFrame, last_price: float, atr: float | None = None) -> dict[str, Any]:
+    """Estimate nearby horizontal zones from confirmed local swing highs/lows."""
+    if frame is None or len(frame) < 25 or last_price <= 0:
+        return {"support": None, "resistance": None, "method": "insufficient history"}
+    highs = frame["high"].astype(float).to_numpy()
+    lows = frame["low"].astype(float).to_numpy()
+    candidates: list[tuple[float, str]] = []
+    for i in range(2, len(frame) - 2):
+        if highs[i] >= max(highs[i-2:i+3]):
+            candidates.append((float(highs[i]), "resistance"))
+        if lows[i] <= min(lows[i-2:i+3]):
+            candidates.append((float(lows[i]), "support"))
+    tolerance = max((atr or last_price * 0.01) * 0.35, last_price * 0.002)
+    def nearest(kind: str, above: bool):
+        levels = [p for p, k in candidates if k == kind and ((p < last_price) if not above else (p > last_price))]
+        if not levels:
+            return None
+        target = max(levels) if not above else min(levels)
+        cluster = [p for p, k in candidates if k == kind and abs(p - target) <= tolerance]
+        return {"low": round(min(cluster), 2), "high": round(max(cluster), 2),
+                "mid": round(sum(cluster) / len(cluster), 2), "touches": len(cluster)}
+    return {
+        "support": nearest("support", False),
+        "resistance": nearest("resistance", True),
+        "method": "5-bar swing pivots clustered within 0.35 ATR (or 0.2% price); heuristic zones, not guaranteed levels",
+    }

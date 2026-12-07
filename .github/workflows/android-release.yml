@@ -2,6 +2,8 @@ name: Test, build and release TradePilot
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -44,8 +46,9 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/TradePilot-release.apk
       - name: Publish release asset
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="tradepilot-v1.1.0-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" dist/TradePilot-release.apk --repo "$GITHUB_REPOSITORY" --title "TradePilot Android v1.1.0" --notes "Installable signed APK. CI uses a temporary signing key; uninstall this build before installing a later release. Personal private-use Upstox integration. This app is read-only and does not place orders."
+          TAG="tradepilot-v1.2.0-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" dist/TradePilot-release.apk --repo "$GITHUB_REPOSITORY" --title "TradePilot Android v1.2.0" --notes "Installable signed APK. CI uses a temporary signing key; uninstall this build before installing a later release. Free-first provider selection with optional Kite Connect and Upstox integration, headline/VIX/watchlist sentiment, technical support/resistance analysis. Free data is delayed/unverified; the app is read-only and does not place orders."
