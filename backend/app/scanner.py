@@ -101,6 +101,11 @@ def scan_market(provider: Any, limit: int = 10, risk_budget: float = 500.0) -> d
                 latest_ts = intraday_frame["timestamp"].iloc[-1].to_pydatetime()
                 current = _current_session(now, latest_ts) and bool(getattr(provider, 'supports_live_entries', False))
                 signal = score_setup(daily, intra, price, current, risk_budget)
+                if not getattr(provider, "supports_live_entries", False):
+                    signal["action"] = "WATCH" if signal["score"] >= 55 else "AVOID" if signal["score"] >= 35 else "NO_TRADE"
+                    signal["entry_trigger"] = signal["stop_loss"] = signal["target_1r"] = signal["target_2r"] = None
+                    signal["suggested_quantity"] = 0
+                    signal["reasons"].append("Free data is delayed/unverified; this is a research watchlist candidate, not an executable entry signal")
                 prev_close = float(quote_row.get("ohlc", {}).get("close") or 0)
                 levels = support_resistance(daily_frame, price, daily.get("atr14"))
                 results.append({
