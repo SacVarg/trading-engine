@@ -200,7 +200,7 @@ def methodology() -> dict[str, Any]:
             "intraday": ["5-minute VWAP", "5-minute EMA 9/20", "5-minute ATR"],
             "trade_plan": ["breakout trigger", "ATR/VWAP stop", "1R/2R targets", "risk-budget quantity"],
         },
-        "sentiment": ["GDELT news headlines", "positive/negative headline lexicon", "broad event-risk flag", "ticker headline matching"],
+        "sentiment": ["GDELT news headlines", "positive/negative and emotional headline lexicon", "India VIX fear gauge", "scanned-watchlist advance/decline breadth", "broad event-risk flag", "company-alias headline matching"],
         "ranking": "70% technical + 30% headline sentiment when sentiment is available; technical-only fallback otherwise",
         "limitations": [
             "Yahoo free chart data is best-effort, may be delayed or unavailable, and is not an exchange-authorized live feed.",
