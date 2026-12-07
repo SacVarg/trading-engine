@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from .provider_config import get_active_provider, set_active_provider
 from .providers import ProviderError, make_provider
 from .scanner import scan_market
+from .upstox import UpstoxError
 
 load_dotenv()
 app = FastAPI(
@@ -89,15 +90,16 @@ def providers() -> dict[str, Any]:
 @app.post("/api/v1/providers/active", dependencies=[Depends(require_api_key)])
 def select_provider(selection: ProviderSelection) -> dict[str, Any]:
     try:
-        active = set_active_provider(selection.provider)
-        # Validate configuration before confirming a broker selection.
-        if active != "free_yahoo":
-            provider = make_provider(active)
+        requested = selection.provider.strip().lower()
+        # Validate before persisting so a failed connection cannot strand the app on an unusable source.
+        if requested != "free_yahoo":
+            provider = make_provider(requested)
             provider.close()
+        active = set_active_provider(requested)
         with _cache_lock:
             _cache.update({"at": 0.0, "key": None, "payload": None})
         return {"active": active, "providers": _provider_rows()}
-    except (ValueError, ProviderError) as exc:
+    except (ValueError, ProviderError, UpstoxError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
@@ -178,7 +180,7 @@ def top_scan(
         with _cache_lock:
             _cache.update({"at": time.time(), "key": cache_key, "payload": payload})
         return payload
-    except ProviderError as exc:
+    except (ProviderError, UpstoxError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     finally:
         if provider is not None:
