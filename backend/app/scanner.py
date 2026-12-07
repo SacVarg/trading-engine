@@ -7,8 +7,9 @@ from datetime import datetime, time as wall_time
 from zoneinfo import ZoneInfo
 from typing import Any
 
-from .indicators import build_frame, daily_indicators, intraday_indicators, score_setup
-from .upstox import UpstoxProvider, UpstoxError
+from .indicators import build_frame, daily_indicators, intraday_indicators, score_setup, support_resistance
+from .providers import ProviderError
+from .sentiment import fetch_market_sentiment
 
 IST = ZoneInfo("Asia/Kolkata")
 DEFAULT_SYMBOLS = [
@@ -49,7 +50,7 @@ def _quote_time(quote_row: dict[str, Any]) -> str | None:
     return quote_row.get("timestamp")
 
 
-def scan_market(provider: UpstoxProvider, limit: int = 10, risk_budget: float = 500.0) -> dict[str, Any]:
+def scan_market(provider: Any, limit: int = 10, risk_budget: float = 500.0) -> dict[str, Any]:
     symbols = configured_symbols()
     master = provider.instruments()
     wanted = set(symbols)
@@ -98,9 +99,10 @@ def scan_market(provider: UpstoxProvider, limit: int = 10, risk_budget: float = 
                 daily = daily_indicators(daily_frame)
                 intra = intraday_indicators(intraday_frame)
                 latest_ts = intraday_frame["timestamp"].iloc[-1].to_pydatetime()
-                current = _current_session(now, latest_ts)
+                current = _current_session(now, latest_ts) and bool(getattr(provider, 'supports_live_entries', False))
                 signal = score_setup(daily, intra, price, current, risk_budget)
                 prev_close = float(quote_row.get("ohlc", {}).get("close") or 0)
+                levels = support_resistance(daily_frame, price, daily.get("atr14"))
                 results.append({
                     "symbol": symbol,
                     "name": row.get("name") or symbol,
@@ -112,6 +114,8 @@ def scan_market(provider: UpstoxProvider, limit: int = 10, risk_budget: float = 
                     "daily_candle_count": len(daily_frame),
                     "intraday_candle_count": len(intraday_frame),
                     "score": signal["score"],
+                    "technical_score": signal["score"],
+                    "support_resistance": levels,
                     "action": signal["action"],
                     "reasons": signal["reasons"],
                     "entry_trigger": signal["entry_trigger"],
@@ -147,11 +151,31 @@ def scan_market(provider: UpstoxProvider, limit: int = 10, risk_budget: float = 
             except Exception as exc:
                 failures.append(f"{symbol}: {str(exc)[:180]}")
 
-    results.sort(key=lambda item: (item["score"], item["action"] == "BUY_SETUP"), reverse=True)
+    # One GDELT request supplies broad market tone and ticker-specific headlines.
+    market_sentiment = fetch_market_sentiment([item["symbol"] for item in results])
+    sentiment_by_symbol = market_sentiment.get("by_symbol", {})
+    for item in results:
+        local = sentiment_by_symbol.get(item["symbol"], {})
+        item["sentiment"] = local
+        if market_sentiment.get("available"):
+            item["sentiment_score"] = int(local.get("score", market_sentiment.get("score", 50)))
+            item["combined_score"] = round(item["technical_score"] * 0.70 + item["sentiment_score"] * 0.30)
+        else:
+            item["sentiment_score"] = None
+            item["combined_score"] = item["technical_score"]
+        if market_sentiment.get("risk_event") and item["action"] == "BUY_SETUP":
+            item["action"] = "WATCH"
+            item["reasons"].append("Broad market event-risk flag is active; entry downgraded to WATCH")
+            item["entry_trigger"] = item["stop_loss"] = item["target_1r"] = item["target_2r"] = None
+            item["suggested_quantity"] = 0
+
+    results.sort(key=lambda item: (item["combined_score"], item["action"] == "BUY_SETUP"), reverse=True)
     results = results[:max(1, min(10, limit))]
     return {
-        "provider": "Upstox",
-        "data_mode": "live quote snapshots + current-session 5-minute candles + daily historical candles",
+        "provider": getattr(provider, "name", provider.__class__.__name__),
+        "data_mode": getattr(provider, "mode", "provider data"),
+        "market_sentiment": market_sentiment,
+        "ranking": "70% technical + 30% headline sentiment when available; technical-only fallback otherwise",
         "scan_timestamp": now.isoformat(),
         "market_session": "OPEN" if any(item["current_session_data"] for item in results) else "CLOSED_OR_STALE",
         "universe": "Configured liquid NSE equity watchlist",
