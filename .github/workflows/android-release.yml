@@ -1,0 +1,38 @@
+name: Android build, test and release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Unit tests
+        run: gradle testDebugUnitTest
+      - name: Generate temporary signing key and build APK
+        env:
+          STORE_PASS: temporary-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/tradepilot.jks" -storepass "$STORE_PASS" -keypass "$STORE_PASS" -alias tradepilot -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=TradePilot Build,O=SacVarg,C=IN"
+          export SIGNING_STORE_FILE="$RUNNER_TEMP/tradepilot.jks"
+          export SIGNING_STORE_PASSWORD="$STORE_PASS"
+          export SIGNING_KEY_PASSWORD="$STORE_PASS"
+          gradle assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/TradePilot-release.apk
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-v1.0.0-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" dist/TradePilot-release.apk --repo "$GITHUB_REPOSITORY" --title "TradePilot Android v1.0.0" --notes "Installable signed APK. This build uses an ephemeral CI signing key; uninstall it before installing a later build signed with a different key. Paper trading only; no live broker execution."
