@@ -26,6 +26,7 @@ class YahooFinanceProvider:
     mode = "free Yahoo Finance chart data; delayed/availability varies; not an exchange-authorized live feed"
 
     def __init__(self):
+        self._cache: dict[tuple[str, str, str], tuple[float, dict[str, Any]]] = {}
         self.client = httpx.Client(
             headers={"User-Agent": "Mozilla/5.0 TradePilot research app"},
             timeout=httpx.Timeout(20.0, connect=10.0),
@@ -35,6 +36,10 @@ class YahooFinanceProvider:
         self.client.close()
 
     def _chart(self, symbol: str, interval: str, period: str) -> dict[str, Any]:
+        cache_key = (symbol, interval, period)
+        cached = self._cache.get(cache_key)
+        if cached and time.time() - cached[0] < 60:
+            return cached[1]
         ticker = symbol if symbol.endswith(".NS") else f"{symbol}.NS"
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
         try:
@@ -44,6 +49,7 @@ class YahooFinanceProvider:
             result = payload.get("chart", {}).get("result") or []
             if not result:
                 raise ProviderError(f"No Yahoo Finance chart data returned for {symbol}")
+            self._cache[cache_key] = (time.time(), result[0])
             return result[0]
         except (httpx.HTTPError, ValueError) as exc:
             raise ProviderError(f"Free market data request failed for {symbol}: {exc}") from exc
@@ -54,7 +60,7 @@ class YahooFinanceProvider:
             from .scanner import DEFAULT_SYMBOLS
             symbols = DEFAULT_SYMBOLS
         return [{"segment": "NSE_EQ", "instrument_type": "EQ", "trading_symbol": s,
-                 "instrument_key": s, "name": s} for s in symbols]
+                 "instrument_key": s, "name": s} for s in symbols[:15]]
 
     def _candles(self, symbol: str, interval: str, period: str) -> list[list[Any]]:
         result = self._chart(symbol, interval, period)
@@ -104,12 +110,20 @@ class YahooFinanceProvider:
 
 
 class KiteProvider:
+    supports_live_entries = True
     name = "Zerodha Kite Connect"
     mode = "Kite Connect REST quotes + historical candles; account token expires daily"
 
     def __init__(self):
         api_key = os.getenv("KITE_API_KEY", "").strip()
         access_token = os.getenv("KITE_ACCESS_TOKEN", "").strip()
+        if not access_token:
+            try:
+                import json
+                from pathlib import Path
+                access_token = json.loads((Path(os.getenv("DATA_CACHE_DIR", ".cache")) / "kite_access_token.json").read_text()).get("access_token", "")
+            except (OSError, ValueError, AttributeError):
+                access_token = ""
         if not api_key or not access_token:
             raise ProviderError("Kite is not connected. Configure KITE_API_KEY and KITE_ACCESS_TOKEN securely on the backend.")
         self.client = httpx.Client(base_url="https://api.kite.trade",
